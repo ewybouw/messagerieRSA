@@ -6,7 +6,7 @@ from routers.msg_router import msg_router
 app = FastAPI()
 
 origins = [
-    "http://localhost:5173" # à changer une fois docker setup
+    "http://localhost"
 ]
 
 app.add_middleware(

@@ -1,0 +1,22 @@
+version: '3.8'
+
+services:
+  backend:
+    build: ./backend
+    container_name: msgrsa_backend
+    restart: always
+
+  frontend:
+    build: ./frontend
+    container_name: msgrsa_frontend
+    restart: always
+
+  proxy:
+    build: ./proxy
+    container_name: msgrsa_proxy
+    restart: always
+    ports:
+      - "80:80"
+    depends_on:
+      - frontend
+      - backend
