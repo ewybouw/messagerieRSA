@@ -5,6 +5,14 @@ services:
     build: ./backend
     container_name: msgrsa_backend
     restart: always
+    environment:
+      DATABASE_URL: mysql+pymysql://db_user:db_password@mysql:3306/msgrsa_db
+      SERVER_ENV_FILE: /data/.env
+    volumes:
+      - server_keys:/data
+    depends_on:
+      mysql:
+        condition: service_healthy
 
   frontend:
     build: ./frontend
@@ -20,3 +28,26 @@ services:
     depends_on:
       - frontend
       - backend
+
+  mysql:
+    image: mysql:8.0
+    container_name: msgrsa_mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: msgrsa_db
+      MYSQL_USER: db_user
+      MYSQL_PASSWORD: db_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u$${MYSQL_USER} -p$${MYSQL_PASSWORD} --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  mysql_data:
+  server_keys:
