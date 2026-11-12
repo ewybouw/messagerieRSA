@@ -103,5 +103,5 @@ def get_signed_key(db: Session, name: str) -> dict[str, str] | None:
         "pub_key": key.pub_key,
         "message": message,
         "signature": base64.b64encode(signature).decode("ascii"),
-        "public_key": server_public_key.decode("ascii"),
+        "server_public_key": server_public_key.decode("ascii"),
     }

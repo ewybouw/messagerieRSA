@@ -53,7 +53,7 @@ def verify_signed_key(result: dict, expected_name: str, expected_key: str):
     }
 
     server_public_key = serialization.load_pem_public_key(
-        result["public_key"].encode("ascii")
+        result["server_public_key"].encode("ascii")
     )
     server_public_key.verify(
         base64.b64decode(result["signature"], validate=True),
