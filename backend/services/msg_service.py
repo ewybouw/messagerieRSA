@@ -3,11 +3,27 @@ from datetime import datetime, timezone
 from sqlalchemy.orm import Session
 
 from dao import (
-    get_conversation as dao_get_conversation,
+    Conversation,
+    create_conversation as dao_create_conversation,
+    get_conversation_by_number,
+    get_existing_user_names,
     get_messages_for_receiver as dao_get_messages_for_receiver,
-    save_conversation,
+    get_public_key,
+    list_user_conversations as dao_list_user_conversations,
     save_message as dao_save_message,
 )
+
+
+class InvalidConversationError(Exception):
+    """Raised when conversation creation parameters are invalid."""
+
+
+class UnknownUsersError(Exception):
+    """Raised when a conversation references unregistered users."""
+
+
+class ConversationAccessDeniedError(Exception):
+    """Raised when a user tries to access a conversation they do not belong to."""
 
 
 def hello() -> str:
@@ -15,20 +31,76 @@ def hello() -> str:
 
 
 def create_conversation(
-    db: Session, sender: str, receiver: str, crypted_aes_key: str, sign: str
-):
-    return save_conversation(db, sender, receiver, crypted_aes_key, sign)
+    db: Session,
+    initiator: str,
+    receivers: list[str],
+    encrypted_aes_keys: list[str],
+    signature: str,
+) -> Conversation:
+    if initiator in receivers:
+        raise InvalidConversationError("Initiator must not be listed in receivers")
+    if len(set(receivers)) != len(receivers):
+        raise InvalidConversationError("Receivers list must not contain duplicates")
+
+    members = [initiator, *receivers]
+    if len(encrypted_aes_keys) != len(members):
+        raise InvalidConversationError(
+            "encrypted_aes_keys must contain one key for the initiator followed by one key per receiver"
+        )
+
+    existing_users = get_existing_user_names(db, members)
+    missing_users = [name for name in members if name not in existing_users]
+    if missing_users:
+        raise UnknownUsersError(
+            f"Unknown registered users: {', '.join(missing_users)}"
+        )
+
+    member_keys = dict(zip(members, encrypted_aes_keys))
+    return dao_create_conversation(
+        db,
+        initiator=initiator,
+        signature=signature,
+        member_keys=member_keys,
+    )
 
 
-def get_conversation(db: Session, sender: str, receiver: str) -> dict[str, str] | None:
-    conversation = dao_get_conversation(db, sender, receiver)
+def list_user_conversations(db: Session, member_name: str) -> list[dict]:
+    if get_public_key(db, member_name) is None:
+        raise UnknownUsersError(f"Unknown registered user: {member_name}")
+
+    conversations = dao_list_user_conversations(db, member_name)
+    return [
+        {
+            "convo_number": conversation.convo_number,
+            "initiator": conversation.initiator,
+            "members": sorted(member.member_name for member in conversation.members),
+        }
+        for conversation in conversations
+    ]
+
+
+def get_conversation_for_member(
+    db: Session, convo_number: int, member_name: str
+) -> dict | None:
+    conversation = get_conversation_by_number(db, convo_number)
     if conversation is None:
         return None
+
+    member_record = next(
+        (member for member in conversation.members if member.member_name == member_name),
+        None,
+    )
+    if member_record is None:
+        raise ConversationAccessDeniedError(
+            f"User '{member_name}' is not a member of conversation {convo_number}"
+        )
+
     return {
-        "sender": conversation.sender,
-        "receiver": conversation.receiver,
-        "crypted_aes_key": conversation.crypted_aes_key,
-        "sign": conversation.sign,
+        "convo_number": conversation.convo_number,
+        "initiator": conversation.initiator,
+        "members": sorted(member.member_name for member in conversation.members),
+        "encrypted_aes_key": member_record.encrypted_aes_key,
+        "signature": conversation.signature,
     }
 
 

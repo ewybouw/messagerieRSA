@@ -1,9 +1,18 @@
 import os
 from collections.abc import Generator
-from datetime import datetime
+from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, Integer, String, Text, UniqueConstraint, create_engine
-from sqlalchemy.orm import Session, declarative_base, sessionmaker
+from sqlalchemy import (
+    Column,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    create_engine,
+)
+from sqlalchemy.orm import Session, declarative_base, joinedload, relationship, sessionmaker
 
 
 DATABASE_URL = os.getenv(
@@ -25,13 +34,43 @@ class PublicKey(Base):
 
 class Conversation(Base):
     __tablename__ = "conversations"
-    __table_args__ = (UniqueConstraint("sender", "receiver"),)
+
+    convo_number = Column(Integer, primary_key=True, autoincrement=True, index=True)
+    initiator = Column(String(255), ForeignKey("pub_keys.name"), nullable=False)
+    signature = Column(Text, nullable=False)
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+    members = relationship(
+        "ConversationMember",
+        back_populates="conversation",
+        cascade="all, delete-orphan",
+    )
+
+
+class ConversationMember(Base):
+    __tablename__ = "conversation_members"
+    __table_args__ = (UniqueConstraint("convo_number", "member_name"),)
 
     id = Column(Integer, primary_key=True, index=True)
-    sender = Column(String(255), nullable=False)
-    receiver = Column(String(255), nullable=False)
-    crypted_aes_key = Column(Text, nullable=False)
-    sign = Column(Text, nullable=False)
+    convo_number = Column(
+        Integer,
+        ForeignKey("conversations.convo_number", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    member_name = Column(
+        String(255),
+        ForeignKey("pub_keys.name"),
+        nullable=False,
+        index=True,
+    )
+    encrypted_aes_key = Column(Text, nullable=False)
+
+    conversation = relationship("Conversation", back_populates="members")
 
 
 class Message(Base):
@@ -71,36 +110,61 @@ def list_public_keys(db: Session) -> list[PublicKey]:
     return db.query(PublicKey).order_by(PublicKey.name.asc()).all()
 
 
-def save_conversation(
-    db: Session, sender: str, receiver: str, crypted_aes_key: str, sign: str
+def get_existing_user_names(db: Session, names: list[str]) -> set[str]:
+    if not names:
+        return set()
+    rows = db.query(PublicKey.name).filter(PublicKey.name.in_(names)).all()
+    return {row[0] for row in rows}
+
+
+def create_conversation(
+    db: Session,
+    initiator: str,
+    signature: str,
+    member_keys: dict[str, str],
 ) -> Conversation:
-    conversation = (
-        db.query(Conversation)
-        .filter_by(sender=sender, receiver=receiver)
-        .one_or_none()
-    )
-    if conversation is None:
-        conversation = Conversation(
-            sender=sender,
-            receiver=receiver,
-            crypted_aes_key=crypted_aes_key,
-            sign=sign,
+    conversation = Conversation(initiator=initiator, signature=signature)
+    db.add(conversation)
+    db.flush()
+
+    for member_name, encrypted_aes_key in member_keys.items():
+        db.add(
+            ConversationMember(
+                convo_number=conversation.convo_number,
+                member_name=member_name,
+                encrypted_aes_key=encrypted_aes_key,
+            )
         )
-        db.add(conversation)
-    else:
-        conversation.crypted_aes_key = crypted_aes_key
-        conversation.sign = sign
+
     db.commit()
+    db.refresh(conversation)
     return conversation
 
 
-def get_conversation(
-    db: Session, sender: str, receiver: str
+def get_conversation_by_number(
+    db: Session, convo_number: int
 ) -> Conversation | None:
+    return db.get(Conversation, convo_number)
+
+
+def get_conversation_member(
+    db: Session, convo_number: int, member_name: str
+) -> ConversationMember | None:
+    return (
+        db.query(ConversationMember)
+        .filter_by(convo_number=convo_number, member_name=member_name)
+        .one_or_none()
+    )
+
+
+def list_user_conversations(db: Session, member_name: str) -> list[Conversation]:
     return (
         db.query(Conversation)
-        .filter_by(sender=sender, receiver=receiver)
-        .one_or_none()
+        .join(ConversationMember)
+        .filter(ConversationMember.member_name == member_name)
+        .options(joinedload(Conversation.members))
+        .order_by(Conversation.convo_number.asc())
+        .all()
     )
 
 
