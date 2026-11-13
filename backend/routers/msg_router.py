@@ -2,7 +2,7 @@ import logging
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -24,10 +24,11 @@ class NewConversationRequest(BaseModel):
 
 
 class SendMessageRequest(BaseModel):
-    sender: str = Field(min_length=1, max_length=255)
-    receiver: str = Field(min_length=1, max_length=255)
-    message: str
+    convo_number: int = Field(ge=1)
+    sender: NonEmptyName
+    message: NonEmptyText
     timestamp: datetime
+    signature: NonEmptyText
 
 
 @msg_router.get("/hello")
@@ -72,28 +73,46 @@ def get_conversation(
     convo_number: int, member_name: str, db: Session = Depends(get_db)
 ):
     try:
-        conversation = msg_service.get_conversation_for_member(
+        return msg_service.get_conversation_for_member(
             db, convo_number, member_name
         )
+    except msg_service.ConversationNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
     except msg_service.ConversationAccessDeniedError as error:
         raise HTTPException(status_code=403, detail=str(error)) from error
-    if conversation is None:
-        raise HTTPException(status_code=404, detail="Conversation not found")
-    return conversation
 
 
 @msg_router.post("/send")
 def send_message(packet: SendMessageRequest, db: Session = Depends(get_db)):
-    message = msg_service.send_message(
-        db,
-        packet.sender,
-        packet.receiver,
-        packet.message,
-        packet.timestamp,
-    )
+    try:
+        message = msg_service.send_message(
+            db,
+            packet.convo_number,
+            packet.sender,
+            packet.message,
+            packet.timestamp,
+            packet.signature,
+        )
+    except msg_service.ConversationNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except msg_service.ConversationAccessDeniedError as error:
+        raise HTTPException(status_code=403, detail=str(error)) from error
     return {"status": "sent", "id": message.id}
 
 
-@msg_router.get("/sync/{receiver_name}")
-def sync_messages(receiver_name: str, db: Session = Depends(get_db)):
-    return msg_service.get_messages_for_receiver(db, receiver_name)
+@msg_router.get("/sync/{convo_number}/{member_name}")
+def sync_messages(
+    convo_number: int,
+    member_name: str,
+    after_id: int | None = Query(default=None, ge=0),
+    db: Session = Depends(get_db),
+):
+    try:
+        messages = msg_service.get_messages_for_conversation(
+            db, convo_number, member_name, after_id=after_id
+        )
+    except msg_service.ConversationNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except msg_service.ConversationAccessDeniedError as error:
+        raise HTTPException(status_code=403, detail=str(error)) from error
+    return {"convo_number": convo_number, "messages": messages}

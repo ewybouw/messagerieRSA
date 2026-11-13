@@ -77,10 +77,16 @@ class Message(Base):
     __tablename__ = "messages"
 
     id = Column(Integer, primary_key=True, index=True)
-    sender = Column(String(255), nullable=False)
-    receiver = Column(String(255), nullable=False, index=True)
+    convo_number = Column(
+        Integer,
+        ForeignKey("conversations.convo_number", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    sender = Column(String(255), ForeignKey("pub_keys.name"), nullable=False)
     message = Column(Text, nullable=False)
     timestamp = Column(DateTime(timezone=True), nullable=False, index=True)
+    signature = Column(Text, nullable=False)
 
 
 def get_db() -> Generator[Session, None, None]:
@@ -169,23 +175,32 @@ def list_user_conversations(db: Session, member_name: str) -> list[Conversation]
 
 
 def save_message(
-    db: Session, sender: str, receiver: str, message: str, timestamp: datetime
+    db: Session,
+    convo_number: int,
+    sender: str,
+    message: str,
+    timestamp: datetime,
+    signature: str,
 ) -> Message:
     record = Message(
+        convo_number=convo_number,
         sender=sender,
-        receiver=receiver,
         message=message,
         timestamp=timestamp,
+        signature=signature,
     )
     db.add(record)
     db.commit()
+    db.refresh(record)
     return record
 
 
-def get_messages_for_receiver(db: Session, receiver: str) -> list[Message]:
-    return (
-        db.query(Message)
-        .filter_by(receiver=receiver)
-        .order_by(Message.timestamp.asc(), Message.id.asc())
-        .all()
-    )
+def get_messages_for_conversation(
+    db: Session,
+    convo_number: int,
+    after_id: int | None = None,
+) -> list[Message]:
+    query = db.query(Message).filter(Message.convo_number == convo_number)
+    if after_id is not None:
+        query = query.filter(Message.id > after_id)
+    return query.order_by(Message.timestamp.asc(), Message.id.asc()).all()

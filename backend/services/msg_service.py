@@ -4,10 +4,12 @@ from sqlalchemy.orm import Session
 
 from dao import (
     Conversation,
+    ConversationMember,
+    Message,
     create_conversation as dao_create_conversation,
     get_conversation_by_number,
     get_existing_user_names,
-    get_messages_for_receiver as dao_get_messages_for_receiver,
+    get_messages_for_conversation as dao_get_messages_for_conversation,
     get_public_key,
     list_user_conversations as dao_list_user_conversations,
     save_message as dao_save_message,
@@ -22,8 +24,38 @@ class UnknownUsersError(Exception):
     """Raised when a conversation references unregistered users."""
 
 
+class ConversationNotFoundError(Exception):
+    """Raised when a requested conversation does not exist."""
+
+
 class ConversationAccessDeniedError(Exception):
     """Raised when a user tries to access a conversation they do not belong to."""
+
+
+def _to_utc(timestamp: datetime) -> datetime:
+    if timestamp.tzinfo is None or timestamp.utcoffset() is None:
+        return timestamp.replace(tzinfo=timezone.utc)
+    return timestamp.astimezone(timezone.utc)
+
+
+# Vérifie que la conversation existe et que l'utilisateur en fait partie 
+def _require_conversation_member(
+    db: Session, convo_number: int, member_name: str
+) -> tuple[Conversation, ConversationMember]:
+    conversation = get_conversation_by_number(db, convo_number)
+    if conversation is None:
+        raise ConversationNotFoundError(f"Conversation {convo_number} not found")
+
+    member_record = next(
+        (member for member in conversation.members if member.member_name == member_name),
+        None,
+    )
+    if member_record is None:
+        raise ConversationAccessDeniedError(
+            f"User '{member_name}' is not a member of conversation {convo_number}"
+        )
+
+    return conversation, member_record
 
 
 def hello() -> str:
@@ -81,20 +113,10 @@ def list_user_conversations(db: Session, member_name: str) -> list[dict]:
 
 def get_conversation_for_member(
     db: Session, convo_number: int, member_name: str
-) -> dict | None:
-    conversation = get_conversation_by_number(db, convo_number)
-    if conversation is None:
-        return None
-
-    member_record = next(
-        (member for member in conversation.members if member.member_name == member_name),
-        None,
+) -> dict:
+    conversation, member_record = _require_conversation_member(
+        db, convo_number, member_name
     )
-    if member_record is None:
-        raise ConversationAccessDeniedError(
-            f"User '{member_name}' is not a member of conversation {convo_number}"
-        )
-
     return {
         "convo_number": conversation.convo_number,
         "initiator": conversation.initiator,
@@ -105,30 +127,40 @@ def get_conversation_for_member(
 
 
 def send_message(
-    db: Session, sender: str, receiver: str, message: str, timestamp: datetime
-):
-    if timestamp.tzinfo is None or timestamp.utcoffset() is None:
-        timestamp = timestamp.replace(tzinfo=timezone.utc)
-    else:
-        timestamp = timestamp.astimezone(timezone.utc)
-    return dao_save_message(db, sender, receiver, message, timestamp)
+    db: Session,
+    convo_number: int,
+    sender: str,
+    message: str,
+    timestamp: datetime,
+    signature: str,
+) -> Message:
+    _require_conversation_member(db, convo_number, sender)
+    return dao_save_message(
+        db,
+        convo_number=convo_number,
+        sender=sender,
+        message=message,
+        timestamp=_to_utc(timestamp),
+        signature=signature,
+    )
 
 
-def get_messages_for_receiver(db: Session, receiver: str) -> list[dict[str, str]]:
-    messages = dao_get_messages_for_receiver(db, receiver)
-    result = []
-    for message in messages:
-        timestamp = message.timestamp
-        if timestamp.tzinfo is None or timestamp.utcoffset() is None:
-            timestamp = timestamp.replace(tzinfo=timezone.utc)
-        else:
-            timestamp = timestamp.astimezone(timezone.utc)
-        result.append(
-            {
-                "sender": message.sender,
-                "receiver": message.receiver,
-                "message": message.message,
-                "timestamp": timestamp.isoformat(),
-            }
-        )
-    return result
+def get_messages_for_conversation(
+    db: Session,
+    convo_number: int,
+    member_name: str,
+    after_id: int | None = None,
+) -> list[dict]:
+    _require_conversation_member(db, convo_number, member_name)
+    messages = dao_get_messages_for_conversation(db, convo_number, after_id=after_id)
+    return [
+        {
+            "id": message.id,
+            "convo_number": message.convo_number,
+            "sender": message.sender,
+            "message": message.message,
+            "timestamp": _to_utc(message.timestamp).isoformat(),
+            "signature": message.signature,
+        }
+        for message in messages
+    ]
