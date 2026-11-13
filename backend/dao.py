@@ -67,6 +67,10 @@ def get_public_key(db: Session, name: str) -> PublicKey | None:
     return db.get(PublicKey, name)
 
 
+def list_public_keys(db: Session) -> list[PublicKey]:
+    return db.query(PublicKey).order_by(PublicKey.name.asc()).all()
+
+
 def save_conversation(
     db: Session, sender: str, receiver: str, crypted_aes_key: str, sign: str
 ) -> Conversation:

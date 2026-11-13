@@ -9,7 +9,7 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
 from sqlalchemy.orm import Session
 
-from dao import get_public_key, register_public_key
+from dao import get_public_key, list_public_keys, register_public_key
 
 
 _signing_key: RSAPrivateKey | None = None
@@ -90,6 +90,10 @@ def _validate_rsa_public_key(pub_key_pem: str) -> None:
 def register_key(db: Session, name: str, pub_key: str) -> None:
     _validate_rsa_public_key(pub_key)
     register_public_key(db, name, pub_key)
+
+
+def list_users(db: Session) -> list[str]:
+    return [record.name for record in list_public_keys(db)]
 
 
 def get_signed_key(db: Session, name: str) -> dict[str, str] | None:

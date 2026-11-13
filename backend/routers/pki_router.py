@@ -29,3 +29,8 @@ def get_key(name: str, db: Session = Depends(get_db)):
     if signed_key is None:
         raise HTTPException(status_code=404, detail="Public key not found")
     return signed_key
+
+
+@pki_router.get("/users")
+def list_users(db: Session = Depends(get_db)):
+    return {"users": pki_service.list_users(db)}
