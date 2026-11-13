@@ -16,7 +16,10 @@ class RegisterKeyRequest(BaseModel):
 
 @pki_router.post("/register")
 def register_key(request: RegisterKeyRequest, db: Session = Depends(get_db)):
-    pki_service.register_key(db, request.name, request.pub_key)
+    try:
+        pki_service.register_key(db, request.name, request.pub_key)
+    except pki_service.InvalidPublicKeyError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
     return {"name": request.name}
 
 

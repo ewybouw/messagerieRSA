@@ -35,8 +35,8 @@ def request_json(base_url: str, path: str, payload: dict | None = None):
         raise RuntimeError(f"Could not reach API at {url}: {error.reason}") from error
 
 
-def create_client_key_pair() -> tuple[rsa.RSAPrivateKey, str]:
-    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+def create_client_key_pair(key_size: int = 2048) -> tuple[rsa.RSAPrivateKey, str]:
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=key_size)
     public_key = private_key.public_key().public_bytes(
         encoding=serialization.Encoding.PEM,
         format=serialization.PublicFormat.SubjectPublicKeyInfo,
@@ -111,6 +111,19 @@ def decrypt_message(aes_key: bytes, message: dict) -> str:
 
 
 def run_test(base_url: str) -> None:
+    _, weak_rsa_key_pem = create_client_key_pair(key_size=1024)
+    for invalid_key in ("not-a-valid-pem-key", weak_rsa_key_pem):
+        try:
+            request_json(
+                base_url,
+                "/pki/register",
+                {"name": "InvalidKeyUser", "pub_key": invalid_key},
+            )
+            raise AssertionError("Expected /pki/register to reject invalid RSA public key")
+        except RuntimeError as error:
+            assert "(400)" in str(error), str(error)
+    print("Verified invalid and <2048-bit RSA public keys are rejected with 400.")
+
     alice_private_key, alice_public_key_pem = create_client_key_pair()
     bob_private_key, bob_public_key_pem = create_client_key_pair()
 

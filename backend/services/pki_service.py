@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 
+from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
@@ -69,7 +70,25 @@ def initialize_signing_key() -> None:
     _signing_key = loaded_key
 
 
+class InvalidPublicKeyError(Exception):
+    """Raised when a submitted public key is not a valid >=2048-bit RSA PEM key."""
+
+
+def _validate_rsa_public_key(pub_key_pem: str) -> None:
+    try:
+        loaded_key = serialization.load_pem_public_key(pub_key_pem.encode("utf-8"))
+    except (ValueError, TypeError, UnsupportedAlgorithm) as error:
+        raise InvalidPublicKeyError("Invalid PEM public key") from error
+
+    if not isinstance(loaded_key, rsa.RSAPublicKey):
+        raise InvalidPublicKeyError("Public key must be an RSA key")
+
+    if loaded_key.key_size < 2048:
+        raise InvalidPublicKeyError("RSA public key must be at least 2048 bits")
+
+
 def register_key(db: Session, name: str, pub_key: str) -> None:
+    _validate_rsa_public_key(pub_key)
     register_public_key(db, name, pub_key)
 
 
