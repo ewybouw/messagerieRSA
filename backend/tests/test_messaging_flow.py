@@ -11,9 +11,9 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import quote, urljoin
 
 from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 
 def request_json(base_url: str, path: str, payload: dict | None = None):
@@ -44,6 +44,53 @@ def create_client_key_pair(key_size: int = 2048) -> tuple[rsa.RSAPrivateKey, str
     return private_key, public_key.decode("ascii")
 
 
+def sign_pss(private_key: rsa.RSAPrivateKey, data: bytes) -> str:
+    signature = private_key.sign(
+        data,
+        padding.PSS(
+            mgf=padding.MGF1(hashes.SHA256()),
+            salt_length=padding.PSS.MAX_LENGTH,
+        ),
+        hashes.SHA256(),
+    )
+    return base64.b64encode(signature).decode("ascii")
+
+
+def verify_pss(public_key, signature_b64: str, data: bytes) -> None:
+    public_key.verify(
+        base64.b64decode(signature_b64, validate=True),
+        data,
+        padding.PSS(
+            mgf=padding.MGF1(hashes.SHA256()),
+            salt_length=padding.PSS.MAX_LENGTH,
+        ),
+        hashes.SHA256(),
+    )
+
+
+def encrypt_oaep(public_key, plaintext: bytes) -> str:
+    ciphertext = public_key.encrypt(
+        plaintext,
+        padding.OAEP(
+            mgf=padding.MGF1(algorithm=hashes.SHA256()),
+            algorithm=hashes.SHA256(),
+            label=None,
+        ),
+    )
+    return base64.b64encode(ciphertext).decode("ascii")
+
+
+def decrypt_oaep(private_key: rsa.RSAPrivateKey, ciphertext_b64: str) -> bytes:
+    return private_key.decrypt(
+        base64.b64decode(ciphertext_b64, validate=True),
+        padding.OAEP(
+            mgf=padding.MGF1(algorithm=hashes.SHA256()),
+            algorithm=hashes.SHA256(),
+            label=None,
+        ),
+    )
+
+
 def verify_signed_key(result: dict, expected_name: str, expected_key: str):
     assert result["name"] == expected_name
     assert result["pub_key"] == expected_key
@@ -55,46 +102,41 @@ def verify_signed_key(result: dict, expected_name: str, expected_key: str):
     server_public_key = serialization.load_pem_public_key(
         result["server_public_key"].encode("ascii")
     )
-    server_public_key.verify(
-        base64.b64decode(result["signature"], validate=True),
-        result["message"].encode("utf-8"),
-        padding.PSS(
-            mgf=padding.MGF1(hashes.SHA256()),
-            salt_length=padding.PSS.MAX_LENGTH,
-        ),
-        hashes.SHA256(),
-    )
+    verify_pss(server_public_key, result["signature"], result["message"].encode("utf-8"))
     return serialization.load_pem_public_key(expected_key.encode("ascii"))
 
 
-def canonical_conversation_payload(
-    sender: str, receiver: str, encrypted_aes_key: str
+def message_associated_data(convo_number: int, sender: str) -> bytes:
+    return json.dumps(
+        {"convo_number": convo_number, "sender": sender},
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+
+
+def canonical_message_payload(
+    convo_number: int, sender: str, encrypted_message: str, timestamp_iso: str
 ) -> bytes:
     return json.dumps(
         {
+            "convo_number": convo_number,
             "sender": sender,
-            "receiver": receiver,
-            "crypted_aes_key": encrypted_aes_key,
+            "message": encrypted_message,
+            "timestamp": timestamp_iso,
         },
         sort_keys=True,
         separators=(",", ":"),
     ).encode("utf-8")
 
 
-def message_associated_data(sender: str, receiver: str) -> bytes:
-    return json.dumps(
-        {"sender": sender, "receiver": receiver},
-        sort_keys=True,
-        separators=(",", ":"),
-    ).encode("utf-8")
-
-
-def encrypt_message(aes_key: bytes, sender: str, receiver: str, plaintext: str) -> str:
+def encrypt_message(
+    aes_key: bytes, convo_number: int, sender: str, plaintext: str
+) -> str:
     nonce = secrets.token_bytes(12)
     ciphertext = AESGCM(aes_key).encrypt(
         nonce,
         plaintext.encode("utf-8"),
-        message_associated_data(sender, receiver),
+        message_associated_data(convo_number, sender),
     )
     return base64.b64encode(nonce + ciphertext).decode("ascii")
 
@@ -105,7 +147,7 @@ def decrypt_message(aes_key: bytes, message: dict) -> str:
     plaintext = AESGCM(aes_key).decrypt(
         nonce,
         ciphertext,
-        message_associated_data(message["sender"], message["receiver"]),
+        message_associated_data(message["convo_number"], message["sender"]),
     )
     return plaintext.decode("utf-8")
 
@@ -124,171 +166,148 @@ def run_test(base_url: str) -> None:
             assert "(400)" in str(error), str(error)
     print("Verified invalid and <2048-bit RSA public keys are rejected with 400.")
 
-    alice_private_key, alice_public_key_pem = create_client_key_pair()
-    bob_private_key, bob_public_key_pem = create_client_key_pair()
-
-    for name, public_key in (
-        ("Alice", alice_public_key_pem),
-        ("Bob", bob_public_key_pem),
-    ):
+    clients: dict[str, tuple[rsa.RSAPrivateKey, str]] = {}
+    verified_public_keys = {}
+    for name in ("Alice", "Bob", "Charles", "Eve"):
+        private_key, public_key_pem = create_client_key_pair()
+        clients[name] = (private_key, public_key_pem)
         registration = request_json(
             base_url,
             "/pki/register",
-            {"name": name, "pub_key": public_key},
+            {"name": name, "pub_key": public_key_pem},
         )
         assert registration == {"name": name}, registration
 
         signed_key = request_json(base_url, f"/pki/key/{quote(name, safe='')}")
-        verify_signed_key(signed_key, name, public_key)
+        verified_public_keys[name] = verify_signed_key(signed_key, name, public_key_pem)
         print(f"Registered {name} and verified the signed public key.")
 
-    bob_signed_key = request_json(base_url, "/pki/key/Bob")
-    bob_public_key = verify_signed_key(bob_signed_key, "Bob", bob_public_key_pem)
+    alice_private_key, _ = clients["Alice"]
     aes_key = secrets.token_bytes(32)
-    encrypted_aes_key = bob_public_key.encrypt(
-        aes_key,
-        padding.OAEP(
-            mgf=padding.MGF1(algorithm=hashes.SHA256()),
-            algorithm=hashes.SHA256(),
-            label=None,
-        ),
-    )
-    encrypted_aes_key_b64 = base64.b64encode(encrypted_aes_key).decode("ascii")
-    conversation_payload = canonical_conversation_payload(
-        "Alice", "Bob", encrypted_aes_key_b64
-    )
-    alice_signature = alice_private_key.sign(
-        conversation_payload,
-        padding.PSS(
-            mgf=padding.MGF1(hashes.SHA256()),
-            salt_length=padding.PSS.MAX_LENGTH,
-        ),
-        hashes.SHA256(),
-    )
-    alice_signature_b64 = base64.b64encode(alice_signature).decode("ascii")
+    participants = ["Alice", "Bob", "Charles"]
+    encrypted_aes_keys = [
+        encrypt_oaep(verified_public_keys[name], aes_key) for name in participants
+    ]
+    convo_signature = sign_pss(alice_private_key, aes_key)
 
-    conversation = request_json(
+    created = request_json(
         base_url,
         "/msg/new",
         {
-            "sender": "Alice",
-            "receiver": "Bob",
-            "crypted_aes_key": encrypted_aes_key_b64,
-            "sign": alice_signature_b64,
+            "initiator": "Alice",
+            "receivers": ["Bob", "Charles"],
+            "encrypted_aes_keys": encrypted_aes_keys,
+            "signature": convo_signature,
         },
     )
-    assert conversation == {"status": "ok"}, conversation
+    assert created["status"] == "ok", created
+    convo_number = created["convo_number"]
+    print(f"Alice created group conversation #{convo_number} with Bob and Charles.")
 
-    delivered_conversation = request_json(
-        base_url, "/msg/conversation/Alice/Bob"
-    )
-    assert delivered_conversation["sender"] == "Alice"
-    assert delivered_conversation["receiver"] == "Bob"
-    assert delivered_conversation["crypted_aes_key"] == encrypted_aes_key_b64
+    for name in participants:
+        user_convos = request_json(base_url, f"/msg/conversations/{quote(name, safe='')}")
+        assert any(
+            convo["convo_number"] == convo_number
+            and convo["initiator"] == "Alice"
+            and convo["members"] == sorted(participants)
+            for convo in user_convos["conversations"]
+        ), user_convos
 
-    delivered_payload = canonical_conversation_payload(
-        delivered_conversation["sender"],
-        delivered_conversation["receiver"],
-        delivered_conversation["crypted_aes_key"],
-    )
-    alice_signed_key = request_json(
-        base_url,
-        f"/pki/key/{quote(delivered_conversation['sender'], safe='')}",
-    )
-    alice_public_key = verify_signed_key(
-        alice_signed_key, "Alice", alice_public_key_pem
-    )
-    alice_public_key.verify(
-        base64.b64decode(delivered_conversation["sign"], validate=True),
-        delivered_payload,
-        padding.PSS(
-            mgf=padding.MGF1(hashes.SHA256()),
-            salt_length=padding.PSS.MAX_LENGTH,
-        ),
-        hashes.SHA256(),
-    )
+        delivered = request_json(
+            base_url, f"/msg/conversation/{convo_number}/{quote(name, safe='')}"
+        )
+        member_private_key, _ = clients[name]
+        decrypted_key = decrypt_oaep(member_private_key, delivered["encrypted_aes_key"])
+        assert decrypted_key == aes_key
+        verify_pss(verified_public_keys[delivered["initiator"]], delivered["signature"], decrypted_key)
 
-    decrypted_aes_key = bob_private_key.decrypt(
-        base64.b64decode(delivered_conversation["crypted_aes_key"], validate=True),
-        padding.OAEP(
-            mgf=padding.MGF1(algorithm=hashes.SHA256()),
-            algorithm=hashes.SHA256(),
-            label=None,
-        ),
-    )
-    assert decrypted_aes_key == aes_key
-    print(
-        "Bob fetched Alice's signed conversation, verified it, and decrypted "
-        "the AES key with his private key."
-    )
+    print("All members discovered the conversation, decrypted their AES key, and verified Alice's signature.")
 
     run_id = uuid.uuid4().hex[:12]
     exchange = [
-        ("Alice", "Bob", f"[{run_id}] Hi Bob!"),
-        ("Bob", "Alice", f"[{run_id}] Hi Alice!"),
-        ("Alice", "Bob", f"[{run_id}] Great, the conversation works."),
+        ("Alice", f"[{run_id}] Hi Bob and Charles!"),
+        ("Bob", f"[{run_id}] Hi Alice!"),
+        ("Charles", f"[{run_id}] Hi everyone!"),
     ]
-    first_timestamp = datetime.now(timezone.utc)
+    first_timestamp = datetime.now(timezone.utc).replace(microsecond=0)
     encrypted_exchange = []
-    for index, (sender, receiver, message) in enumerate(exchange):
-        timestamp = first_timestamp + timedelta(seconds=index)
-        encrypted_message = encrypt_message(
-            aes_key, sender, receiver, message
-        )
+    for index, (sender, plaintext) in enumerate(exchange):
+        timestamp_iso = (first_timestamp + timedelta(seconds=index)).isoformat()
+        encrypted_message = encrypt_message(aes_key, convo_number, sender, plaintext)
         encrypted_exchange.append(encrypted_message)
-        request_json(
+        sender_private_key, _ = clients[sender]
+        msg_signature = sign_pss(
+            sender_private_key,
+            canonical_message_payload(convo_number, sender, encrypted_message, timestamp_iso),
+        )
+        sent = request_json(
             base_url,
             "/msg/send",
             {
+                "convo_number": convo_number,
                 "sender": sender,
-                "receiver": receiver,
                 "message": encrypted_message,
-                "timestamp": timestamp.isoformat(),
+                "timestamp": timestamp_iso,
+                "signature": msg_signature,
             },
         )
-        print(f"{sender} -> {receiver}: {message}")
+        assert sent["status"] == "sent", sent
+        print(f"{sender} -> convo #{convo_number}: {plaintext}")
 
-    alice_messages = request_json(base_url, "/msg/sync/Alice")
-    bob_messages = request_json(base_url, "/msg/sync/Bob")
-    encrypted_exchange_set = set(encrypted_exchange)
-    alice_exchange = [
-        message
-        for message in alice_messages
-        if message["message"] in encrypted_exchange_set
-    ]
-    bob_exchange = [
-        message
-        for message in bob_messages
-        if message["message"] in encrypted_exchange_set
-    ]
-
-    assert [message["sender"] for message in bob_exchange] == ["Alice", "Alice"]
-    assert [message["sender"] for message in alice_exchange] == ["Bob"]
-
-    assert [message["message"] for message in bob_exchange] == encrypted_exchange[::2]
-    assert [message["message"] for message in alice_exchange] == encrypted_exchange[1::2]
     assert all(
         plaintext not in encrypted_message
-        for (_, _, plaintext), encrypted_message in zip(exchange, encrypted_exchange)
+        for (_, plaintext), encrypted_message in zip(exchange, encrypted_exchange)
     )
 
-    bob_decrypted = [decrypt_message(decrypted_aes_key, message) for message in bob_exchange]
-    alice_decrypted = [
-        decrypt_message(decrypted_aes_key, message) for message in alice_exchange
-    ]
-    assert bob_decrypted == [exchange[0][2], exchange[2][2]], bob_decrypted
-    assert alice_decrypted == [exchange[1][2]], alice_decrypted
+    expected_plaintexts = [text for _, text in exchange]
+    first_msg_id = None
+    for name in participants:
+        synced = request_json(
+            base_url, f"/msg/sync/{convo_number}/{quote(name, safe='')}"
+        )
+        messages = synced["messages"]
+        assert len(messages) == len(exchange), messages
+        if first_msg_id is None:
+            first_msg_id = messages[0]["id"]
+
+        decrypted_texts = []
+        for message in messages:
+            msg_timestamp = datetime.fromisoformat(message["timestamp"]).astimezone(timezone.utc)
+            verify_pss(
+                verified_public_keys[message["sender"]],
+                message["signature"],
+                canonical_message_payload(
+                    message["convo_number"],
+                    message["sender"],
+                    message["message"],
+                    msg_timestamp.isoformat(),
+                ),
+            )
+            decrypted_texts.append(decrypt_message(aes_key, message))
+
+        assert decrypted_texts == expected_plaintexts, (name, decrypted_texts)
+
+    incremental = request_json(
+        base_url, f"/msg/sync/{convo_number}/Bob?after_id={first_msg_id}"
+    )
+    assert [decrypt_message(aes_key, m) for m in incremental["messages"]] == expected_plaintexts[1:]
+
+    try:
+        request_json(base_url, f"/msg/sync/{convo_number}/Eve")
+        raise AssertionError("Expected non-member Eve to be rejected with 403")
+    except RuntimeError as error:
+        assert "(403)" in str(error), str(error)
 
     print(
-        "Verified the server returned ciphertext only and both recipients "
-        "decrypted their messages with the shared AES key."
+        "Verified all members synced full + incremental history, verified RSA-PSS "
+        "signatures, decrypted AES-GCM messages, and rejected non-member access (403)."
     )
     print("Messaging flow test passed.")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Test PKI registration and a three-message Alice/Bob exchange."
+        description="Test PKI registration and a group encrypted/signed conversation flow."
     )
     parser.add_argument(
         "--base-url",
