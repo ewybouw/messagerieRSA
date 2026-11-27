@@ -1,5 +1,42 @@
 # messagerieRSA
 
+## Vault (local persistent storage)
+
+The Compose Vault service uses file storage in a Docker named volume and is bound to localhost. TLS is disabled for this local-only setup; do not expose port 8200 to a network.
+
+Run one script from the repository root; it starts Vault, initializes it on first use, unseals it on later runs, configures KV v2 and the backend AppRole, stores database credentials in Vault, updates `VAULT_ROLE_ID` and `VAULT_SECRET_ID` in the ignored root `.env`, then starts the services:
+
+```powershell
+.\scripts\setup-vault.ps1
+```
+
+Or, from Bash (requires `python3`, `curl`, and Docker Compose):
+
+```bash
+bash ./scripts/setup-vault.sh
+```
+
+The script saves Vault's five unseal shares, root token, and AppRole credentials in `.vault-local/credentials.json`. This file is git-ignored and the scripts restrict its local permissions, but it contains powerful secrets: do not share or commit it, and keep a secure backup. The backend receives only an AppRole credential restricted to reading its database credentials and managing its server signing key; it never receives the root token or the MySQL root password.
+
+On first setup, the script generates database and MySQL root passwords and stores them at `secret/messagerie/database` and `secret/messagerie/mysql-root`. The backend reads the application database name, username, and password directly from Vault when it starts; the script supplies the database and root credentials to the MySQL container from process memory so the image can initialize its database. They are not written to `.env`. Run the setup script to start/recreate the services; running `docker compose up` directly requires those MySQL variables to be provided.
+
+On first backend startup, the existing signing key is migrated from `/data/.env` into `secret/messagerie/server-signing-key`, or a new one is generated in Vault if none exists. After a successful migration the private-key line is removed from the legacy file. Vault seals when its container restarts; rerun the script to unseal it and restart the services. If resetting Vault while keeping an existing `mysql_data` volume, restore the matching database credentials into Vault before starting MySQL; changing the container environment does not change accounts in an already-initialized MySQL data directory. Do not run `docker compose down -v` unless you intend to delete Vault and database data.
+
+For the first switch from the old hard-coded database passwords, start with a fresh MySQL volume so its accounts match the new Vault-generated passwords. This permanently deletes the database contents. To remove only that volume in PowerShell:
+
+```powershell
+docker compose down
+$mysqlVolumes = @(docker volume ls --filter label=com.docker.compose.volume=mysql_data --format '{{.Name}}')
+$mysqlVolumes
+if ($mysqlVolumes.Count -ne 1) { throw 'Expected exactly one mysql_data volume; inspect the list before continuing.' }
+docker volume rm $mysqlVolumes[0]
+.\scripts\setup-vault.ps1
+```
+
+The generated passwords are stored in Vault once and reused on later setup runs; they are not rotated on every Compose restart.
+
+This is a simple local setup, not production hardening: it uses HTTP and file storage, and a compromised Docker host can access the volume and the backend's AppRole credentials. Client private keys should remain in users' browsers and must never be stored in Vault.
+
 ## Protocole
 
 ### Enregistrement

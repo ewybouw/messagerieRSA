@@ -1,4 +1,3 @@
-import os
 from collections.abc import Generator
 from datetime import datetime, timezone
 
@@ -12,17 +11,26 @@ from sqlalchemy import (
     UniqueConstraint,
     create_engine,
 )
+from sqlalchemy.engine import Engine, URL
 from sqlalchemy.orm import Session, declarative_base, joinedload, relationship, sessionmaker
 
 
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "mysql+pymysql://db_user:db_password@msgrsa_mysql:3306/msgrsa_db",
-)
-
-engine = create_engine(DATABASE_URL, pool_pre_ping=True)
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+engine: Engine | None = None
+SessionLocal: sessionmaker[Session] | None = None
 Base = declarative_base()
+
+
+def configure_database(database_url: URL) -> Engine:
+    global SessionLocal, engine
+
+    database_engine = create_engine(database_url, pool_pre_ping=True)
+    engine = database_engine
+    SessionLocal = sessionmaker(
+        autocommit=False,
+        autoflush=False,
+        bind=database_engine,
+    )
+    return database_engine
 
 
 class PublicKey(Base):
@@ -90,7 +98,11 @@ class Message(Base):
 
 
 def get_db() -> Generator[Session, None, None]:
-    db = SessionLocal()
+    session_factory = SessionLocal
+    if session_factory is None:
+        raise RuntimeError("The database has not been configured")
+
+    db = session_factory()
     try:
         yield db
     finally:
