@@ -53,6 +53,7 @@ function App() {
   const [users, setUsers] = useState<string[]>([])
   const [selectedReceivers, setSelectedReceivers] = useState<string[]>([])
   const [isCreatingConversation, setIsCreatingConversation] = useState(false)
+  const [useEcdh, setUseEcdh] = useState(false)
   const [feedback, setFeedback] = useState('')
   const [messageToSend, setMessageToSend] = useState('')
   const [aesKey, setAesKey] = useState<Uint8Array | null>(null)
@@ -66,14 +67,14 @@ function App() {
       })
       .catch((error) => {
         console.error('Error fetching users:', error)
-        setFeedback('Could not load the registered users.')
+        setFeedback('Impossible de charger la liste des utilisateurs inscrits.')
       })
   }, [])
 
   async function handleRegister() {
     const name = username.trim()
     if (!name) {
-      setFeedback('Enter a username before registering.')
+      setFeedback('Saisissez un nom d’utilisateur avant de vous inscrire.')
       return
     }
 
@@ -83,10 +84,12 @@ function App() {
         const existingPrivateKey = getStoredPrivateKey(name)
         if (existingPrivateKey) {
           localStorage.setItem(`privateKey:${name}`, existingPrivateKey)
-          setFeedback(`User ${name} is already registered; existing keys were preserved.`)
+          setFeedback(
+            `L’utilisateur ${name} est déjà inscrit ; les clés existantes ont été conservées.`,
+          )
         } else {
           setFeedback(
-            `User ${name} is already registered, but this browser has no private key for it. Registering again would break access to existing conversations.`,
+            `L’utilisateur ${name} est déjà inscrit, mais ce navigateur ne contient aucune clé privée pour ce compte. Une nouvelle inscription empêcherait l’accès aux conversations existantes.`,
           )
         }
         return
@@ -108,17 +111,17 @@ function App() {
       setUsers((currentUsers) =>
         currentUsers.includes(name) ? currentUsers : [...currentUsers, name],
       )
-      setFeedback(`Registered ${name}.`)
+      setFeedback(`Inscription de ${name} réussie.`)
     } catch (error) {
       console.error('Error registering:', error)
-      setFeedback('Could not register this user.')
+      setFeedback('Impossible d’inscrire cet utilisateur.')
     }
   }
 
   async function handleSyncConvList() {
     const memberName = username.trim()
     if (!memberName) {
-      setFeedback('Enter a username before syncing conversations.')
+      setFeedback('Saisissez un nom d’utilisateur avant de synchroniser les conversations.')
       return
     }
 
@@ -129,25 +132,25 @@ function App() {
       setConversations(response.data.conversations)
     } catch (error) {
       console.error('Error fetching conversations:', error)
-      setFeedback("Could not load this user's conversations.")
+      setFeedback('Impossible de charger les conversations de cet utilisateur.')
     }
   }
 
   async function handleSyncConversation() {
     const memberName = username.trim()
     if (selectedConvNumber === '' || !memberName) {
-      setFeedback('Select a conversation to sync.')
+      setFeedback('Sélectionnez une conversation à synchroniser.')
       return
     }
     const memberPrivateKey = getStoredPrivateKey(memberName)
     if (!memberPrivateKey) {
       setFeedback(
-        'This browser has no private key for this user. The original key is required to access existing conversations.',
+        'Ce navigateur ne contient aucune clé privée pour cet utilisateur. La clé d’origine est nécessaire pour accéder aux conversations existantes.',
       )
       return
     }
 
-    let failureMessage = 'Could not load this conversation.'
+    let failureMessage = 'Impossible de charger cette conversation.'
     try {
       const [conversationResponse, messagesResponse] = await Promise.all([
         api.get(
@@ -159,7 +162,7 @@ function App() {
       ])
       const conversation = conversationResponse.data
       failureMessage =
-        'Could not decrypt this conversation key. The participant may have registered again after the conversation was created; if so, ask the initiator to create a new conversation.'
+        'Impossible de déchiffrer la clé de cette conversation. Le participant s’est peut-être réinscrit après sa création ; dans ce cas, demandez à l’initiateur d’en créer une nouvelle.'
       const conversationAesKey = await decryptAesKey(
         conversation.encrypted_aes_key,
         memberPrivateKey,
@@ -167,18 +170,18 @@ function App() {
       const initiatorKeyResponse = await api.get(
         `/pki/key/${encodeURIComponent(conversation.initiator)}`,
       )
-      failureMessage = 'Could not verify the conversation AES key signature.'
+      failureMessage = 'Impossible de vérifier la signature de la clé AES de la conversation.'
       const validSignature = await verifyAesKeySignature(
         conversationAesKey,
         conversation.signature,
         initiatorKeyResponse.data.pub_key,
       )
       if (!validSignature) {
-        throw new Error('Conversation AES key signature is invalid.')
+        throw new Error('La signature de la clé AES de la conversation est invalide.')
       }
 
       setAesKey(conversationAesKey)
-      failureMessage = 'Could not verify or decrypt the conversation messages.'
+      failureMessage = 'Impossible de vérifier ou de déchiffrer les messages de la conversation.'
       const publicKeyCache = new Map<string, Promise<string>>()
       const getSenderPublicKey = (sender: string): Promise<string> => {
         let publicKeyRequest = publicKeyCache.get(sender)
@@ -243,8 +246,8 @@ function App() {
       ).length
       setFeedback(
         invalidSignatureCount
-          ? `Synced ${verifiedMessages.length} messages; ${invalidSignatureCount} signature(s) invalid.`
-          : `Synced and verified ${verifiedMessages.length} messages.`,
+          ? `${verifiedMessages.length} message${verifiedMessages.length === 1 ? '' : 's'} synchronisé${verifiedMessages.length === 1 ? '' : 's'} ; ${invalidSignatureCount} signature${invalidSignatureCount === 1 ? '' : 's'} invalide${invalidSignatureCount === 1 ? '' : 's'}.`
+          : `${verifiedMessages.length} message${verifiedMessages.length === 1 ? '' : 's'} synchronisé${verifiedMessages.length === 1 ? '' : 's'} et vérifié${verifiedMessages.length === 1 ? '' : 's'}.`,
       )
     } catch (error) {
       console.error('Error fetching conversation:', error)
@@ -257,16 +260,16 @@ function App() {
     const receivers = selectedReceivers.filter((name) => name !== initiator)
 
     if (!initiator) {
-      setFeedback('Enter your username before creating a conversation.')
+      setFeedback('Saisissez votre nom d’utilisateur avant de créer une conversation.')
       return
     }
     if (receivers.length === 0) {
-      setFeedback('Select at least one other user.')
+      setFeedback('Sélectionnez au moins un autre utilisateur.')
       return
     }
     const initiatorPrivateKey = getStoredPrivateKey(initiator)
     if (!initiatorPrivateKey) {
-      setFeedback('Register this username in this browser before creating a conversation.')
+      setFeedback('Inscrivez ce nom d’utilisateur dans ce navigateur avant de créer une conversation.')
       return
     }
 
@@ -309,10 +312,10 @@ function App() {
       setSelectedConvNumber(conversation.convo_number)
       setAesKey(aesKey)
       setSelectedReceivers([])
-      setFeedback(`Created conversation ${conversation.convo_number}.`)
+      setFeedback(`Conversation ${conversation.convo_number} créée.`)
     } catch (error) {
       console.error('Error creating conversation:', error)
-      setFeedback('Could not create the conversation.')
+      setFeedback('Impossible de créer la conversation.')
     } finally {
       setIsCreatingConversation(false)
     }
@@ -320,24 +323,24 @@ function App() {
 
   async function handleSendMessage() {
     if (selectedConvNumber === '') {
-      setFeedback('Select a conversation to send a message.')
+      setFeedback('Sélectionnez une conversation pour envoyer un message.')
       return
     }
 
     if (!messageToSend.trim()) {
-      setFeedback('Enter a message to send.')
+      setFeedback('Saisissez un message à envoyer.')
       return
     }
 
     if (!aesKey) {
-      setFeedback('Failed to retrieve conversation key.')
+      setFeedback('Impossible de récupérer la clé de la conversation.')
       return
     }
 
     const sender = username.trim()
     const senderPrivateKey = getStoredPrivateKey(sender)
     if (!senderPrivateKey) {
-      setFeedback('Register this username in this browser before sending.')
+      setFeedback('Inscrivez ce nom d’utilisateur dans ce navigateur avant d’envoyer un message.')
       return
     }
 
@@ -369,22 +372,25 @@ function App() {
         timestamp,
       })
       setMessageToSend('')
-      setFeedback('Message sent successfully.')
+      setFeedback('Message envoyé avec succès.')
     } catch (error) {
       console.error('Error sending message:', error)
-      setFeedback('Could not send the message.')
+      setFeedback('Impossible d’envoyer le message.')
     }
+
+    handleSyncConversation()
   }
 
   const availableUsers = users.filter((name) => name !== username.trim())
 
   return (
-    <div className='flex min-h-screen flex-col items-center justify-center bg-gray-900 text-white'>
-      <div className='flex flex-col rounded-lg bg-gray-800 p-8 shadow-md'>
-        <p className='mb-4 text-2xl'>Messages</p>
+    <div className='flex min-h-screen justify-center bg-gray-900 p-4 text-white sm:p-8'>
+      <div className='grid w-full max-w-6xl grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]'>
+        <div className='flex flex-col rounded-lg bg-gray-800 p-8 shadow-md'>
+        <p className='mb-4 text-2xl'>Options</p>
         <input
           type='text'
-          placeholder='Username'
+          placeholder='Nom d’utilisateur'
           value={username}
           onChange={(event) => setUsername(event.target.value)}
           className='border border-gray-600 bg-gray-700 text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500'
@@ -393,13 +399,13 @@ function App() {
           className='mt-4 rounded bg-green-500 px-4 py-2 hover:bg-green-600'
           onClick={handleRegister}
         >
-          Register
+          S’inscrire
         </button>
         <button
           className='mt-4 rounded bg-green-500 px-4 py-2 hover:bg-green-600'
           onClick={handleSyncConvList}
         >
-          Sync Conversations
+          Synchroniser les conversations
         </button>
         <select
           value={selectedConvNumber}
@@ -412,7 +418,7 @@ function App() {
           }}
           className='mt-4 border border-gray-600 bg-gray-700 text-white focus:outline-none focus:ring-2 focus:ring-blue-500'
         >
-          <option value=''>Select a conversation</option>
+          <option value=''>Sélectionner une conversation</option>
           {conversations.map((conversation) => (
             <option
               key={conversation.convo_number}
@@ -427,11 +433,11 @@ function App() {
           onClick={handleSyncConversation}
           disabled={selectedConvNumber === ''}
         >
-          Sync Selected Conversation
+          Synchroniser la conversation sélectionnée
         </button>
 
         <fieldset className='mt-6 rounded border border-gray-600 p-4'>
-          <legend className='px-2'>Add users to the conversation</legend>
+          <legend className='px-2'>Ajouter des utilisateurs à la conversation</legend>
           {availableUsers.length > 0 ? (
             <div className='flex flex-col gap-2'>
               {availableUsers.map((name) => (
@@ -454,11 +460,11 @@ function App() {
               ))}
             </div>
           ) : (
-            <p>No other registered users are available.</p>
+            <p>Aucun autre utilisateur inscrit n’est disponible.</p>
           )}
           {selectedReceivers.length > 0 && (
             <p className='mt-3'>
-              Selected: {selectedReceivers.join(', ')}
+              Utilisateurs sélectionnés : {selectedReceivers.join(', ')}
             </p>
           )}
         </fieldset>
@@ -471,8 +477,16 @@ function App() {
               .length === 0
           }
         >
-          {isCreatingConversation ? 'Creating conversation...' : 'Create Conversation'}
+          {isCreatingConversation ? 'Création de la conversation...' : 'Créer la conversation'}
         </button>
+        <label className='mt-4 flex items-center gap-2'>
+          <input
+            type='checkbox'
+            checked={useEcdh}
+            onChange={(event) => setUseEcdh(event.target.checked)}
+          />
+          Utiliser ECDH au lieu de RSA
+        </label>
         <input
           type='text'
           placeholder='Message'
@@ -485,11 +499,13 @@ function App() {
           onClick={handleSendMessage}
           disabled={selectedConvNumber === '' || !aesKey}
         >
-          Send Message
+          Envoyer le message
         </button>
-        {syncedMessages.length > 0 && (
-          <section className='mt-6 rounded border border-gray-600 p-4'>
-            <h2 className='mb-3 text-lg'>Messages</h2>
+        {feedback && <p className='mt-4'>{feedback}</p>}
+        </div>
+        <section className='min-h-96 rounded-lg border border-gray-600 bg-gray-800 p-6 shadow-md'>
+          <h2 className='mb-4 text-xl'>Messages de la conversation</h2>
+          {syncedMessages.length > 0 ? (
             <ol className='flex flex-col gap-3'>
               {syncedMessages.map((syncedMessage) => (
                 <li
@@ -499,27 +515,28 @@ function App() {
                   <p className='text-sm text-gray-300'>
                     {syncedMessage.sender} -{' '}
                     <time dateTime={syncedMessage.timestamp}>
-                      {new Date(syncedMessage.timestamp).toLocaleString()}
+                      {new Date(syncedMessage.timestamp).toLocaleString('fr-CA')}
                     </time>
                   </p>
                   {syncedMessage.signatureValid ? (
                     <>
                       <p className='mt-1'>{syncedMessage.plaintext}</p>
                       <p className='mt-1 text-sm text-green-300'>
-                        Signature verified
+                        Signature vérifiée
                       </p>
                     </>
                   ) : (
                     <p className='mt-1 text-sm text-red-300'>
-                      Invalid signature; message was not decrypted.
+                      Signature invalide ; le message n’a pas été déchiffré.
                     </p>
                   )}
                 </li>
               ))}
             </ol>
-          </section>
-        )}
-        {feedback && <p className='mt-4'>{feedback}</p>}
+          ) : (
+            <p className='text-gray-400'>Synchronisez une conversation pour afficher ses messages.</p>
+          )}
+        </section>
       </div>
     </div>
   )
