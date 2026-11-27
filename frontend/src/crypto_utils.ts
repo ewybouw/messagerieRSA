@@ -3,7 +3,15 @@ export type RsaKeyPair = {
   privateKey: string
 }
 
+export type EcdhKeyPair = {
+  publicKey: string
+  privateKey: string
+}
+
 const RSA_PSS_MAX_SALT_LENGTH = 2048 / 8 - 32 - 2
+const ECDH_AES_KEY_WRAP_INFO = new TextEncoder().encode(
+  'messagerieRSA:ecdh-aes-key-wrap:v1',
+)
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = ''
@@ -54,6 +62,43 @@ function toPem(label: string, keyData: ArrayBuffer): string {
   return `-----BEGIN ${label}-----\n${lines}\n-----END ${label}-----`
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+async function deriveEcdhWrappingKey(
+  privateKey: CryptoKey,
+  publicKey: CryptoKey,
+  salt: Uint8Array,
+  usage: KeyUsage,
+): Promise<CryptoKey> {
+  const sharedSecret = await crypto.subtle.deriveBits(
+    { name: 'ECDH', public: publicKey },
+    privateKey,
+    256,
+  )
+  const hkdfKey = await crypto.subtle.importKey(
+    'raw',
+    sharedSecret,
+    'HKDF',
+    false,
+    ['deriveKey'],
+  )
+
+  return crypto.subtle.deriveKey(
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt: copyToArrayBuffer(salt),
+      info: copyToArrayBuffer(ECDH_AES_KEY_WRAP_INFO),
+    },
+    hkdfKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    [usage],
+  )
+}
+
 export async function generateRsaKeyPair(): Promise<RsaKeyPair> {
   const keyPair = await crypto.subtle.generateKey(
     {
@@ -66,6 +111,23 @@ export async function generateRsaKeyPair(): Promise<RsaKeyPair> {
     ['encrypt', 'decrypt'],
   )
 
+  const [publicKey, privateKey] = await Promise.all([
+    crypto.subtle.exportKey('spki', keyPair.publicKey),
+    crypto.subtle.exportKey('pkcs8', keyPair.privateKey),
+  ])
+
+  return {
+    publicKey: toPem('PUBLIC KEY', publicKey),
+    privateKey: toPem('PRIVATE KEY', privateKey),
+  }
+}
+
+export async function generateEcdhKeyPair(): Promise<EcdhKeyPair> {
+  const keyPair = await crypto.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveBits'],
+  )
   const [publicKey, privateKey] = await Promise.all([
     crypto.subtle.exportKey('spki', keyPair.publicKey),
     crypto.subtle.exportKey('pkcs8', keyPair.privateKey),
@@ -97,6 +159,57 @@ export async function encryptAesKey(
   return bytesToBase64(new Uint8Array(ciphertext))
 }
 
+export async function encryptAesKeyWithEcdh(
+  aesKey: Uint8Array,
+  recipientPublicKeyPem: string,
+): Promise<string> {
+  if (aesKey.byteLength !== 32) {
+    throw new Error('The conversation AES key must be 256 bits.')
+  }
+
+  const recipientPublicKey = await crypto.subtle.importKey(
+    'spki',
+    pemToArrayBuffer(recipientPublicKeyPem),
+    { name: 'ECDH', namedCurve: 'P-256' },
+    false,
+    [],
+  )
+  const ephemeralKeyPair = await crypto.subtle.generateKey(
+    { name: 'ECDH', namedCurve: 'P-256' },
+    true,
+    ['deriveBits'],
+  )
+  const ephemeralPublicKey = await crypto.subtle.exportKey(
+    'spki',
+    ephemeralKeyPair.publicKey,
+  )
+  const ephemeralPublicKeyPem = toPem('PUBLIC KEY', ephemeralPublicKey)
+  const salt = crypto.getRandomValues(new Uint8Array(16))
+  const nonce = crypto.getRandomValues(new Uint8Array(12))
+  const wrappingKey = await deriveEcdhWrappingKey(
+    ephemeralKeyPair.privateKey,
+    recipientPublicKey,
+    salt,
+    'encrypt',
+  )
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv: copyToArrayBuffer(nonce), tagLength: 128 },
+    wrappingKey,
+    copyToArrayBuffer(aesKey),
+  )
+  const envelope = {
+    version: 1,
+    ephemeralPublicKey: ephemeralPublicKeyPem,
+    salt: bytesToBase64(salt),
+    nonce: bytesToBase64(nonce),
+    ciphertext: bytesToBase64(new Uint8Array(ciphertext)),
+  }
+
+  return bytesToBase64(
+    new TextEncoder().encode(JSON.stringify(envelope)),
+  )
+}
+
 export async function decryptAesKey(
   encryptedAesKeyBase64: string,
   privateKeyPem: string,
@@ -113,6 +226,64 @@ export async function decryptAesKey(
     privateKey,
     base64ToArrayBuffer(encryptedAesKeyBase64),
   )
+
+  return new Uint8Array(aesKey)
+}
+
+export async function decryptAesKeyWithEcdh(
+  encryptedAesKeyBase64: string,
+  recipientPrivateKeyPem: string,
+): Promise<Uint8Array> {
+  const envelopeBytes = base64ToArrayBuffer(encryptedAesKeyBase64)
+  const envelopeValue: unknown = JSON.parse(
+    new TextDecoder().decode(envelopeBytes),
+  )
+  if (
+    !isRecord(envelopeValue) ||
+    envelopeValue.version !== 1 ||
+    typeof envelopeValue.ephemeralPublicKey !== 'string' ||
+    typeof envelopeValue.salt !== 'string' ||
+    typeof envelopeValue.nonce !== 'string' ||
+    typeof envelopeValue.ciphertext !== 'string'
+  ) {
+    throw new Error('Invalid ECDH-wrapped AES key.')
+  }
+
+  const salt = new Uint8Array(base64ToArrayBuffer(envelopeValue.salt))
+  const nonce = new Uint8Array(base64ToArrayBuffer(envelopeValue.nonce))
+  const ciphertext = base64ToArrayBuffer(envelopeValue.ciphertext)
+  if (salt.byteLength !== 16 || nonce.byteLength !== 12 || ciphertext.byteLength < 16) {
+    throw new Error('Invalid ECDH-wrapped AES key.')
+  }
+
+  const recipientPrivateKey = await crypto.subtle.importKey(
+    'pkcs8',
+    pemToArrayBuffer(recipientPrivateKeyPem),
+    { name: 'ECDH', namedCurve: 'P-256' },
+    false,
+    ['deriveBits'],
+  )
+  const ephemeralPublicKey = await crypto.subtle.importKey(
+    'spki',
+    pemToArrayBuffer(envelopeValue.ephemeralPublicKey),
+    { name: 'ECDH', namedCurve: 'P-256' },
+    false,
+    [],
+  )
+  const wrappingKey = await deriveEcdhWrappingKey(
+    recipientPrivateKey,
+    ephemeralPublicKey,
+    salt,
+    'decrypt',
+  )
+  const aesKey = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: copyToArrayBuffer(nonce), tagLength: 128 },
+    wrappingKey,
+    ciphertext,
+  )
+  if (aesKey.byteLength !== 32) {
+    throw new Error('The unwrapped conversation AES key must be 256 bits.')
+  }
 
   return new Uint8Array(aesKey)
 }
