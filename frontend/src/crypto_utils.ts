@@ -9,9 +9,6 @@ export type EcdhKeyPair = {
 }
 
 const RSA_PSS_MAX_SALT_LENGTH = 2048 / 8 - 32 - 2
-const ECDH_AES_KEY_WRAP_INFO = new TextEncoder().encode(
-  'messagerieRSA:ecdh-aes-key-wrap:v1',
-)
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = ''
@@ -66,10 +63,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-async function deriveEcdhWrappingKey(
+async function deriveEcdhAesKey(
   privateKey: CryptoKey,
   publicKey: CryptoKey,
-  salt: Uint8Array,
   usage: KeyUsage,
 ): Promise<CryptoKey> {
   const sharedSecret = await crypto.subtle.deriveBits(
@@ -77,22 +73,9 @@ async function deriveEcdhWrappingKey(
     privateKey,
     256,
   )
-  const hkdfKey = await crypto.subtle.importKey(
+  return crypto.subtle.importKey(
     'raw',
     sharedSecret,
-    'HKDF',
-    false,
-    ['deriveKey'],
-  )
-
-  return crypto.subtle.deriveKey(
-    {
-      name: 'HKDF',
-      hash: 'SHA-256',
-      salt: copyToArrayBuffer(salt),
-      info: copyToArrayBuffer(ECDH_AES_KEY_WRAP_INFO),
-    },
-    hkdfKey,
     { name: 'AES-GCM', length: 256 },
     false,
     [usage],
@@ -184,12 +167,10 @@ export async function encryptAesKeyWithEcdh(
     ephemeralKeyPair.publicKey,
   )
   const ephemeralPublicKeyPem = toPem('PUBLIC KEY', ephemeralPublicKey)
-  const salt = crypto.getRandomValues(new Uint8Array(16))
   const nonce = crypto.getRandomValues(new Uint8Array(12))
-  const wrappingKey = await deriveEcdhWrappingKey(
+  const wrappingKey = await deriveEcdhAesKey(
     ephemeralKeyPair.privateKey,
     recipientPublicKey,
-    salt,
     'encrypt',
   )
   const ciphertext = await crypto.subtle.encrypt(
@@ -200,7 +181,6 @@ export async function encryptAesKeyWithEcdh(
   const envelope = {
     version: 1,
     ephemeralPublicKey: ephemeralPublicKeyPem,
-    salt: bytesToBase64(salt),
     nonce: bytesToBase64(nonce),
     ciphertext: bytesToBase64(new Uint8Array(ciphertext)),
   }
@@ -242,17 +222,15 @@ export async function decryptAesKeyWithEcdh(
     !isRecord(envelopeValue) ||
     envelopeValue.version !== 1 ||
     typeof envelopeValue.ephemeralPublicKey !== 'string' ||
-    typeof envelopeValue.salt !== 'string' ||
     typeof envelopeValue.nonce !== 'string' ||
     typeof envelopeValue.ciphertext !== 'string'
   ) {
     throw new Error('Invalid ECDH-wrapped AES key.')
   }
 
-  const salt = new Uint8Array(base64ToArrayBuffer(envelopeValue.salt))
   const nonce = new Uint8Array(base64ToArrayBuffer(envelopeValue.nonce))
   const ciphertext = base64ToArrayBuffer(envelopeValue.ciphertext)
-  if (salt.byteLength !== 16 || nonce.byteLength !== 12 || ciphertext.byteLength < 16) {
+  if (nonce.byteLength !== 12 || ciphertext.byteLength !== 48) {
     throw new Error('Invalid ECDH-wrapped AES key.')
   }
 
@@ -270,10 +248,9 @@ export async function decryptAesKeyWithEcdh(
     false,
     [],
   )
-  const wrappingKey = await deriveEcdhWrappingKey(
+  const wrappingKey = await deriveEcdhAesKey(
     recipientPrivateKey,
     ephemeralPublicKey,
-    salt,
     'decrypt',
   )
   const aesKey = await crypto.subtle.decrypt(

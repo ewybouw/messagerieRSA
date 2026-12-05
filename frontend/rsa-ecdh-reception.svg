@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="338" viewBox="0 0 900 338" role="img" aria-labelledby="title description">
+  <title id="title">RSA vs ECDH — conversation reception</title>
+  <desc id="description">Comparison of average RSA and ECDH benchmark times across 100 iterations, with 2 members.</desc>
+  <style>
+    text { font-family: Arial, sans-serif; fill: #1f2937; }
+    .title { font-size: 23px; font-weight: 700; }
+    .subtitle, .legend { font-size: 13px; fill: #4b5563; }
+    .label { font-size: 14px; }
+    .value { font-size: 12px; }
+  </style>
+  <rect width="100%" height="100%" fill="#ffffff" />
+  <text x="28" y="38" class="title">RSA vs ECDH — conversation reception</text>
+  <text x="28" y="62" class="subtitle">Mean time per operation, 100 iterations (2 members)</text>
+  <rect x="28" y="82" width="13" height="13" rx="3" fill="#2563eb" />
+  <text x="48" y="93" class="legend">RSA</text>
+  <rect x="100" y="82" width="13" height="13" rx="3" fill="#16a34a" />
+  <text x="120" y="93" class="legend">ECDH</text>
+  
+        <text x="28" y="140" class="label">Key decryption</text>
+        <rect x="250" y="122" width="387.7072124506201" height="18" rx="4" fill="#2563eb" />
+        <text x="645.7072124506201" y="136" class="value">1.209 ms</text>
+        <rect x="250" y="148" width="352.89455835311315" height="18" rx="4" fill="#16a34a" />
+        <text x="610.8945583531131" y="162" class="value">1.100 ms</text>
+      
+        <text x="28" y="202" class="label">AES key verification</text>
+        <rect x="250" y="184" width="102.29278754937995" height="18" rx="4" fill="#2563eb" />
+        <text x="360.29278754937997" y="198" class="value">0.319 ms</text>
+        <rect x="250" y="210" width="101.63418971063886" height="18" rx="4" fill="#16a34a" />
+        <text x="359.63418971063885" y="224" class="value">0.317 ms</text>
+      
+        <text x="28" y="264" class="label">Total reception time</text>
+        <rect x="250" y="246" width="490" height="18" rx="4" fill="#2563eb" />
+        <text x="748" y="260" class="value">1.527 ms</text>
+        <rect x="250" y="272" width="454.52874806375206" height="18" rx="4" fill="#16a34a" />
+        <text x="712.5287480637521" y="286" class="value">1.417 ms</text>
+      
+</svg>
