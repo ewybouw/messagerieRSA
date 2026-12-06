@@ -53,7 +53,6 @@ function App() {
   const [users, setUsers] = useState<string[]>([])
   const [selectedReceivers, setSelectedReceivers] = useState<string[]>([])
   const [isCreatingConversation, setIsCreatingConversation] = useState(false)
-  const [useEcdh, setUseEcdh] = useState(false)
   const [feedback, setFeedback] = useState('')
   const [messageToSend, setMessageToSend] = useState('')
   const [aesKey, setAesKey] = useState<Uint8Array | null>(null)
@@ -74,7 +73,7 @@ function App() {
   async function handleRegister() {
     const name = username.trim()
     if (!name) {
-      setFeedback('Saisissez un nom d’utilisateur avant de vous inscrire.')
+      setFeedback("Saisissez un nom d'utilisateur avant de vous inscrire.")
       return
     }
 
@@ -85,11 +84,11 @@ function App() {
         if (existingPrivateKey) {
           localStorage.setItem(`privateKey:${name}`, existingPrivateKey)
           setFeedback(
-            `L’utilisateur ${name} est déjà inscrit ; les clés existantes ont été conservées.`,
+            `L'utilisateur ${name} est déjà inscrit ; les clés existantes ont été conservées.`,
           )
         } else {
           setFeedback(
-            `L’utilisateur ${name} est déjà inscrit, mais ce navigateur ne contient aucune clé privée pour ce compte. Une nouvelle inscription empêcherait l’accès aux conversations existantes.`,
+            `L'utilisateur ${name} est déjà inscrit, mais ce navigateur ne contient aucune clé privée pour ce compte. Une nouvelle inscription empêcherait l'accès aux conversations existantes.`,
           )
         }
         return
@@ -114,14 +113,14 @@ function App() {
       setFeedback(`Inscription de ${name} réussie.`)
     } catch (error) {
       console.error('Error registering:', error)
-      setFeedback('Impossible d’inscrire cet utilisateur.')
+      setFeedback("Impossible d'inscrire cet utilisateur.")
     }
   }
 
   async function handleSyncConvList() {
     const memberName = username.trim()
     if (!memberName) {
-      setFeedback('Saisissez un nom d’utilisateur avant de synchroniser les conversations.')
+      setFeedback("Saisissez un nom d'utilisateur avant de synchroniser les conversations.")
       return
     }
 
@@ -130,6 +129,16 @@ function App() {
         `/msg/conversations/${encodeURIComponent(memberName)}`,
       )
       setConversations(response.data.conversations)
+
+      api
+        .get('/pki/users')
+        .then((response) => {
+          setUsers(response.data.users)
+        })
+        .catch((error) => {
+          console.error('Error fetching users:', error)
+          setFeedback('Impossible de charger la liste des utilisateurs inscrits.')
+        })
     } catch (error) {
       console.error('Error fetching conversations:', error)
       setFeedback('Impossible de charger les conversations de cet utilisateur.')
@@ -145,7 +154,7 @@ function App() {
     const memberPrivateKey = getStoredPrivateKey(memberName)
     if (!memberPrivateKey) {
       setFeedback(
-        'Ce navigateur ne contient aucune clé privée pour cet utilisateur. La clé d’origine est nécessaire pour accéder aux conversations existantes.',
+        "Ce navigateur ne contient aucune clé privée pour cet utilisateur. La clé d'origine est nécessaire pour accéder aux conversations existantes.",
       )
       return
     }
@@ -162,7 +171,7 @@ function App() {
       ])
       const conversation = conversationResponse.data
       failureMessage =
-        'Impossible de déchiffrer la clé de cette conversation. Le participant s’est peut-être réinscrit après sa création ; dans ce cas, demandez à l’initiateur d’en créer une nouvelle.'
+        "Impossible de déchiffrer la clé de cette conversation. Le participant s'est peut-être réinscrit après sa création ; dans ce cas, demandez à l'initiateur d'en créer une nouvelle."
       const conversationAesKey = await decryptAesKey(
         conversation.encrypted_aes_key,
         memberPrivateKey,
@@ -260,7 +269,7 @@ function App() {
     const receivers = selectedReceivers.filter((name) => name !== initiator)
 
     if (!initiator) {
-      setFeedback('Saisissez votre nom d’utilisateur avant de créer une conversation.')
+      setFeedback("Saisissez votre nom d'utilisateur avant de créer une conversation.")
       return
     }
     if (receivers.length === 0) {
@@ -269,7 +278,7 @@ function App() {
     }
     const initiatorPrivateKey = getStoredPrivateKey(initiator)
     if (!initiatorPrivateKey) {
-      setFeedback('Inscrivez ce nom d’utilisateur dans ce navigateur avant de créer une conversation.')
+      setFeedback("Inscrivez ce nom d'utilisateur dans ce navigateur avant de créer une conversation.")
       return
     }
 
@@ -340,7 +349,7 @@ function App() {
     const sender = username.trim()
     const senderPrivateKey = getStoredPrivateKey(sender)
     if (!senderPrivateKey) {
-      setFeedback('Inscrivez ce nom d’utilisateur dans ce navigateur avant d’envoyer un message.')
+      setFeedback("Inscrivez ce nom d'utilisateur dans ce navigateur avant d'envoyer un message.")
       return
     }
 
@@ -375,7 +384,7 @@ function App() {
       setFeedback('Message envoyé avec succès.')
     } catch (error) {
       console.error('Error sending message:', error)
-      setFeedback('Impossible d’envoyer le message.')
+      setFeedback("Impossible d'envoyer le message.")
     }
 
     handleSyncConversation()
@@ -390,7 +399,7 @@ function App() {
         <p className='mb-4 text-2xl'>Options</p>
         <input
           type='text'
-          placeholder='Nom d’utilisateur'
+          placeholder="Nom d'utilisateur"
           value={username}
           onChange={(event) => setUsername(event.target.value)}
           className='border border-gray-600 bg-gray-700 text-white placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500'
@@ -399,7 +408,7 @@ function App() {
           className='mt-4 rounded bg-green-500 px-4 py-2 hover:bg-green-600'
           onClick={handleRegister}
         >
-          S’inscrire
+          S'inscrire
         </button>
         <button
           className='mt-4 rounded bg-green-500 px-4 py-2 hover:bg-green-600'
@@ -460,7 +469,7 @@ function App() {
               ))}
             </div>
           ) : (
-            <p>Aucun autre utilisateur inscrit n’est disponible.</p>
+            <p>Aucun autre utilisateur inscrit n'est disponible.</p>
           )}
           {selectedReceivers.length > 0 && (
             <p className='mt-3'>
@@ -479,14 +488,6 @@ function App() {
         >
           {isCreatingConversation ? 'Création de la conversation...' : 'Créer la conversation'}
         </button>
-        <label className='mt-4 flex items-center gap-2'>
-          <input
-            type='checkbox'
-            checked={useEcdh}
-            onChange={(event) => setUseEcdh(event.target.checked)}
-          />
-          Utiliser ECDH au lieu de RSA
-        </label>
         <input
           type='text'
           placeholder='Message'
@@ -527,7 +528,7 @@ function App() {
                     </>
                   ) : (
                     <p className='mt-1 text-sm text-red-300'>
-                      Signature invalide ; le message n’a pas été déchiffré.
+                      Signature invalide ; le message n'a pas été déchiffré.
                     </p>
                   )}
                 </li>

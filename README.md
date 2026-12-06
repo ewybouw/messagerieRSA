@@ -150,29 +150,6 @@ Une fois le client synchronisé et une conversation sélectionnée, l'utilisateu
 
 Côté serveur, l'API vérifie que l'envoyeur est bien membre de la conversation et enregistre le message chiffré dans la table "messages".
 
-## Environnement de simulation MITM
-
-Un environnement Compose séparé est disponible dans `docker-compose.mitm.yaml`.
-Il démarre une copie isolée du frontend, du backend et de la base de données sur
-`http://localhost:8081`. Les requêtes API suivent le chemin
-`frontend -> proxy -> attacker app -> backend`.
-
-Le service `attacker` est une application FastAPI. `app/main.py` reçoit les
-requêtes, `app/backend_client.py` communique avec le backend et
-`app/scenario.py` décide du traitement. Le scénario fourni (`PassThroughScenario`)
-transmet les requêtes sans modifier les données. Le code de transformation
-cryptographique n'est pas implémenté.
-
-Lancer cet environnement avec :
-
-```sh
-docker compose -f docker-compose.mitm.yaml up --build
-```
-
-Il utilise ses propres volumes et ne publie que le port `8081` sur l'hôte.
-L'environnement Compose normal reste indépendant. Le service `attacker` n'est
-accessible que sur le réseau interne Compose.
-
 ### Piste pour la gestion du départ ou du retrait d'un membre d'un groupe après l'initiation
 
 Ce sujet sera abordé sérieusement qu'après avoir fini la comparaison entre RSA et ECDH.
