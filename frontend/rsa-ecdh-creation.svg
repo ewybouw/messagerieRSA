@@ -17,21 +17,21 @@
   <text x="120" y="93" class="legend">ECDH</text>
   
         <text x="28" y="140" class="label">Key encryption</text>
-        <rect x="250" y="122" width="111.35955459621171" height="18" rx="4" fill="#2563eb" />
-        <text x="369.3595545962117" y="136" class="value">0.548 ms</text>
-        <rect x="250" y="148" width="238.07674989240445" height="18" rx="4" fill="#16a34a" />
-        <text x="496.07674989240445" y="162" class="value">1.172 ms</text>
+        <rect x="250" y="122" width="71.4549941381657" height="18" rx="4" fill="#2563eb" />
+        <text x="329.4549941381657" y="136" class="value">0.202 ms</text>
+        <rect x="250" y="148" width="192.55182295812756" height="18" rx="4" fill="#16a34a" />
+        <text x="450.55182295812756" y="162" class="value">0.543 ms</text>
       
         <text x="28" y="202" class="label">AES key signature</text>
-        <rect x="250" y="184" width="249.10393086754792" height="18" rx="4" fill="#2563eb" />
-        <text x="507.1039308675479" y="198" class="value">1.226 ms</text>
-        <rect x="250" y="210" width="251.92325010759546" height="18" rx="4" fill="#16a34a" />
-        <text x="509.92325010759544" y="224" class="value">1.240 ms</text>
+        <rect x="250" y="184" width="275.33573113719507" height="18" rx="4" fill="#2563eb" />
+        <text x="533.3357311371951" y="198" class="value">0.776 ms</text>
+        <rect x="250" y="210" width="297.4481770418725" height="18" rx="4" fill="#16a34a" />
+        <text x="555.4481770418724" y="224" class="value">0.839 ms</text>
       
         <text x="28" y="264" class="label">Total creation time</text>
-        <rect x="250" y="246" width="360.46348546375964" height="18" rx="4" fill="#2563eb" />
-        <text x="618.4634854637596" y="260" class="value">1.774 ms</text>
+        <rect x="250" y="246" width="346.7907252753608" height="18" rx="4" fill="#2563eb" />
+        <text x="604.7907252753607" y="260" class="value">0.978 ms</text>
         <rect x="250" y="272" width="490" height="18" rx="4" fill="#16a34a" />
-        <text x="748" y="286" class="value">2.412 ms</text>
+        <text x="748" y="286" class="value">1.382 ms</text>
       
 </svg>

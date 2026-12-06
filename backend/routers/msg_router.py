@@ -30,16 +30,6 @@ class SendMessageRequest(BaseModel):
     timestamp: datetime
     signature: NonEmptyText
 
-
-@msg_router.get("/hello")
-def say_hello():
-    try:
-        return {"message": msg_service.hello()}
-    except Exception as e:
-        logging.error(e)
-        raise HTTPException(status_code=500, detail="Internal Error")
-
-
 @msg_router.post("/new")
 def create_conversation(
     packet: NewConversationRequest, db: Session = Depends(get_db)

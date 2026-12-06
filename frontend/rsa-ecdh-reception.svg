@@ -17,21 +17,21 @@
   <text x="120" y="93" class="legend">ECDH</text>
   
         <text x="28" y="140" class="label">Key decryption</text>
-        <rect x="250" y="122" width="387.7072124506201" height="18" rx="4" fill="#2563eb" />
-        <text x="645.7072124506201" y="136" class="value">1.209 ms</text>
-        <rect x="250" y="148" width="352.89455835311315" height="18" rx="4" fill="#16a34a" />
-        <text x="610.8945583531131" y="162" class="value">1.100 ms</text>
+        <rect x="250" y="122" width="407.92545949439415" height="18" rx="4" fill="#2563eb" />
+        <text x="665.9254594943941" y="136" class="value">0.761 ms</text>
+        <rect x="250" y="148" width="182.28075662517287" height="18" rx="4" fill="#16a34a" />
+        <text x="440.2807566251729" y="162" class="value">0.340 ms</text>
       
         <text x="28" y="202" class="label">AES key verification</text>
-        <rect x="250" y="184" width="102.29278754937995" height="18" rx="4" fill="#2563eb" />
-        <text x="360.29278754937997" y="198" class="value">0.319 ms</text>
-        <rect x="250" y="210" width="101.63418971063886" height="18" rx="4" fill="#16a34a" />
-        <text x="359.63418971063885" y="224" class="value">0.317 ms</text>
+        <rect x="250" y="184" width="82.0745405056058" height="18" rx="4" fill="#2563eb" />
+        <text x="340.0745405056058" y="198" class="value">0.153 ms</text>
+        <rect x="250" y="210" width="74.96805110074087" height="18" rx="4" fill="#16a34a" />
+        <text x="332.96805110074087" y="224" class="value">0.140 ms</text>
       
         <text x="28" y="264" class="label">Total reception time</text>
         <rect x="250" y="246" width="490" height="18" rx="4" fill="#2563eb" />
-        <text x="748" y="260" class="value">1.527 ms</text>
-        <rect x="250" y="272" width="454.52874806375206" height="18" rx="4" fill="#16a34a" />
-        <text x="712.5287480637521" y="286" class="value">1.417 ms</text>
+        <text x="748" y="260" class="value">0.914 ms</text>
+        <rect x="250" y="272" width="257.24880772591376" height="18" rx="4" fill="#16a34a" />
+        <text x="515.2488077259138" y="286" class="value">0.480 ms</text>
       
 </svg>

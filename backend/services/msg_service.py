@@ -57,11 +57,6 @@ def _require_conversation_member(
 
     return conversation, member_record
 
-
-def hello() -> str:
-    return "api marche :)"
-
-
 def create_conversation(
     db: Session,
     initiator: str,
