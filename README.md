@@ -1,9 +1,9 @@
 # Projet Cryptographie messagerieRSA - WYBOUW Esteban & FIACRE Louis
 
 Sommaire
-- Présentation du projet OK
-- comment on installe OK
-- Protocole OK
+- Présentation du projet
+- comment on installe
+- Protocole
 - Architecture du projet
 - Benchmark
 - Attaque MITM & compromission du serveur
@@ -152,7 +152,7 @@ Côté serveur, l'API vérifie que l'envoyeur est bien membre de la conversation
 
 ## Architecture du projet
 
-![schéma architecture](/imgs/archi.png)
+![schéma architecture](imgs/archi.png)
 
 ## Benchmark
 
@@ -189,7 +189,21 @@ Benchmark ECDH (1000 itérations, 5 membres) :
 │ Temps total réception        │ 1.145    │ 47.904   │ 1.44      │ 1.291       │ 1.805    │ 1.62            │ 1440.161   │
 └──────────────────────────────┴──────────┴──────────┴───────────┴─────────────┴──────────┴─────────────────┴────────────┘
 ```
-![résultats création](/imgs/rsa-ecdh-creation.svg)
-![résultats réception](/imgs/rsa-ecdh-reception.svg)
+![résultats création](imgs/rsa-ecdh-creation.svg)
+![résultats réception](imgs/rsa-ecdh-reception.svg)
 
 On peut y voir ici que RSA est légèrement plus rapide à la création et ECDH à la réception. Cependant, cette différence reste faible et les situations les utilisant, assez rares puisque les messages sont principalement chiffrés et déchiffrés à l'aide d'AES.
+
+## MITM
+
+Dans notre architecture, le serveur central doit donner les clés publiques des utilisateurs. Cependant ceci requiert une certaine confiance en le serveur. Le problème est qu'une infrastructure de confiance comme une PKI est hors de notre champ d'action pour ce projet. Notre projet est donc vulnérable aux attaques Man In The Middle. Nous avons donc réfléchi à la façon dont une attaque MITM pourrait être effectuée.
+
+![mitm création](imgs/mitm-creation.png)
+![mitm réception](imgs/mitm-reception.png)
+![mitm envoi](imgs/mitm-envoi.png)
+
+Nous avons tenté de l'implémenter pour faire une démonstration, mais les changements requis à l'infrastructure était très important et cela aurait représenté un effort considérable pour un résultat déjà connu.
+
+L'attaque est critique si l'attaquant intervient à la création de la conversation. En revanche si ça n'est pas le cas, il ne pourra pas lire les messages, ni les modifier sans invalider la signature. Ainsi les conversations déjà commencées restent en sécurité.
+
+En cas de compromission du serveur, l'attaquant à accès à des outils similaires à une attaque MITM car le serveur n'a pas accès aux données en clair. Ainsi, l'attaquant peut modifier les clés et supprimer les messages mais ne peut pas les lire ni les modifier. Au final au-delà de la suppression possible des messages, l'attaque MITM et la compromission du serveur sont très similaires en termes de conséquences.
