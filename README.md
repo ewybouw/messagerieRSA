@@ -1,11 +1,11 @@
 # Projet Cryptographie messagerieRSA - WYBOUW Esteban & FIACRE Louis
 
-Sommaire
+## Sommaire
 - Présentation du projet
-- comment on installe
+- Installation
 - Protocole
 - Architecture du projet
-- Benchmark
+- Benchmark RSA/ECDH
 - Attaque MITM & compromission du serveur
 
 ## Présentation du projet
