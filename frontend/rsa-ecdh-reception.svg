@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="900" height="338" viewBox="0 0 900 338" role="img" aria-labelledby="title description">
   <title id="title">RSA vs ECDH — conversation reception</title>
-  <desc id="description">Comparison of average RSA and ECDH benchmark times across 100 iterations, with 2 members.</desc>
+  <desc id="description">Comparison of average RSA and ECDH benchmark times across 1000 iterations, with 5 members.</desc>
   <style>
     text { font-family: Arial, sans-serif; fill: #1f2937; }
     .title { font-size: 23px; font-weight: 700; }
@@ -10,28 +10,28 @@
   </style>
   <rect width="100%" height="100%" fill="#ffffff" />
   <text x="28" y="38" class="title">RSA vs ECDH — conversation reception</text>
-  <text x="28" y="62" class="subtitle">Mean time per operation, 100 iterations (2 members)</text>
+  <text x="28" y="62" class="subtitle">Mean time per operation, 1000 iterations (5 members)</text>
   <rect x="28" y="82" width="13" height="13" rx="3" fill="#2563eb" />
   <text x="48" y="93" class="legend">RSA</text>
   <rect x="100" y="82" width="13" height="13" rx="3" fill="#16a34a" />
   <text x="120" y="93" class="legend">ECDH</text>
   
         <text x="28" y="140" class="label">Key decryption</text>
-        <rect x="250" y="122" width="407.92545949439415" height="18" rx="4" fill="#2563eb" />
-        <text x="665.9254594943941" y="136" class="value">0.761 ms</text>
-        <rect x="250" y="148" width="182.28075662517287" height="18" rx="4" fill="#16a34a" />
-        <text x="440.2807566251729" y="162" class="value">0.340 ms</text>
+        <rect x="250" y="122" width="392.09361828554387" height="18" rx="4" fill="#2563eb" />
+        <text x="650.0936182855439" y="136" class="value">1.263 ms</text>
+        <rect x="250" y="148" width="347.65051006268425" height="18" rx="4" fill="#16a34a" />
+        <text x="605.6505100626842" y="162" class="value">1.120 ms</text>
       
         <text x="28" y="202" class="label">AES key verification</text>
-        <rect x="250" y="184" width="82.0745405056058" height="18" rx="4" fill="#2563eb" />
-        <text x="340.0745405056058" y="198" class="value">0.153 ms</text>
-        <rect x="250" y="210" width="74.96805110074087" height="18" rx="4" fill="#16a34a" />
-        <text x="332.96805110074087" y="224" class="value">0.140 ms</text>
+        <rect x="250" y="184" width="97.90638171445607" height="18" rx="4" fill="#2563eb" />
+        <text x="355.9063817144561" y="198" class="value">0.315 ms</text>
+        <rect x="250" y="210" width="99.38341503646986" height="18" rx="4" fill="#16a34a" />
+        <text x="357.38341503646984" y="224" class="value">0.320 ms</text>
       
         <text x="28" y="264" class="label">Total reception time</text>
-        <rect x="250" y="246" width="490" height="18" rx="4" fill="#2563eb" />
-        <text x="748" y="260" class="value">0.914 ms</text>
-        <rect x="250" y="272" width="257.24880772591376" height="18" rx="4" fill="#16a34a" />
-        <text x="515.2488077259138" y="286" class="value">0.480 ms</text>
+        <rect x="250" y="246" width="489.99999999999994" height="18" rx="4" fill="#2563eb" />
+        <text x="748" y="260" class="value">1.579 ms</text>
+        <rect x="250" y="272" width="447.0339250991541" height="18" rx="4" fill="#16a34a" />
+        <text x="705.0339250991541" y="286" class="value">1.440 ms</text>
       
 </svg>

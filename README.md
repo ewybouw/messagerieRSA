@@ -150,8 +150,46 @@ Une fois le client synchronisé et une conversation sélectionnée, l'utilisateu
 
 Côté serveur, l'API vérifie que l'envoyeur est bien membre de la conversation et enregistre le message chiffré dans la table "messages".
 
-### Piste pour la gestion du départ ou du retrait d'un membre d'un groupe après l'initiation
+## Architecture du projet
 
-Ce sujet sera abordé sérieusement qu'après avoir fini la comparaison entre RSA et ECDH.
+![schéma architecture](/imgs/archi.png)
 
-Si on donne la même clé à tous les membres, peu importe la date à laquelle ils ont rejoint ou quitté, même si les messages qui ne les concernent pas ne leur sont pas envoyés, ils possèdent quand même la clé permettant de les déchiffrer. Une solution proposée pour ce problème est de créer une nouvelle conversation à chaque modification de la liste des membres du groupe et de regrouper ces "sous conversations" en un grand groupe. Du côté du frontend, les conversations d'un même groupe sont concaténées sans bordures, ce qui donne l'illusion d'avoir une conversation unique. Chaque utilisateur ne peut alors déchiffrer qu'uniquement les messages émis lorsqu'ils étaient membre du groupe. Chacun des membres ne verra donc pas forcément la même liste de messages, mais leur affichage n'en sera pas impacté.
+## Benchmark
+
+Nous avons mis en place un benchmark pour simuler des créations de conversation et des synchronisations pour comparer les agorithmes RSA et ECDH sur des données temporelles.
+
+Pour lancer le benchmark :
+```
+node --experimental-strip-types frontend\benchmark_rsa_ecdh.ts
+```
+
+Voici un example de résultats pour 5 membres et 1000 itérations :
+
+```
+Benchmark RSA (1000 itérations, 5 membres) :
+┌────────────────────────┬──────────┬──────────┬───────────┬─────────────┬──────────┬─────────────────┬────────────┐
+│ (index)                │ min (ms) │ max (ms) │ mean (ms) │ median (ms) │ p95 (ms) │ écart-type (ms) │ total (ms) │
+├────────────────────────┼──────────┼──────────┼───────────┼─────────────┼──────────┼─────────────────┼────────────┤
+│ Chiffrement RSA-OAEP   │ 0.881    │ 3.105    │ 1.058     │ 1.001       │ 1.403    │ 0.174           │ 1057.825   │
+│ Signature RSA-PSS      │ 1.073    │ 2.433    │ 1.281     │ 1.219       │ 1.697    │ 0.193           │ 1280.992   │
+│ Temps total création   │ 1.999    │ 4.794    │ 2.339     │ 2.245       │ 2.956    │ 0.3             │ 2338.817   │
+│ Déchiffrement RSA-OAEP │ 1.083    │ 3.249    │ 1.263     │ 1.202       │ 1.633    │ 0.192           │ 1263.166   │
+│ Vérification RSA-PSS   │ 0.236    │ 0.928    │ 0.315     │ 0.286       │ 0.477    │ 0.082           │ 315.414    │
+│ Temps total réception  │ 1.337    │ 3.929    │ 1.579     │ 1.509       │ 2.061    │ 0.247           │ 1578.58    │
+└────────────────────────┴──────────┴──────────┴───────────┴─────────────┴──────────┴─────────────────┴────────────┘
+Benchmark ECDH (1000 itérations, 5 membres) :
+┌──────────────────────────────┬──────────┬──────────┬───────────┬─────────────┬──────────┬─────────────────┬────────────┐
+│ (index)                      │ min (ms) │ max (ms) │ mean (ms) │ median (ms) │ p95 (ms) │ écart-type (ms) │ total (ms) │
+├──────────────────────────────┼──────────┼──────────┼───────────┼─────────────┼──────────┼─────────────────┼────────────┤
+│ Chiffrement ECDH + AES-GCM   │ 1.504    │ 26.099   │ 1.873     │ 1.762       │ 2.438    │ 0.836           │ 1873.113   │
+│ Signature RSA-PSS            │ 1.083    │ 7.944    │ 1.253     │ 1.198       │ 1.492    │ 0.279           │ 1252.51    │
+│ Temps total création         │ 2.663    │ 28.902   │ 3.126     │ 2.986       │ 3.699    │ 0.986           │ 3125.623   │
+│ Déchiffrement ECDH + AES-GCM │ 0.908    │ 34.787   │ 1.12      │ 1.008       │ 1.361    │ 1.2             │ 1119.988   │
+│ Vérification RSA-PSS         │ 0.237    │ 13.117   │ 0.32      │ 0.271       │ 0.442    │ 0.432           │ 320.173    │
+│ Temps total réception        │ 1.145    │ 47.904   │ 1.44      │ 1.291       │ 1.805    │ 1.62            │ 1440.161   │
+└──────────────────────────────┴──────────┴──────────┴───────────┴─────────────┴──────────┴─────────────────┴────────────┘
+```
+![résultats création](/imgs/rsa-ecdh-creation.svg)
+![résultats réception](/imgs/rsa-ecdh-reception.svg)
+
+On peut y voir ici que RSA est légèrement plus rapide à la création et ECDH à la réception. Cependant, cette différence reste faible et les situations les utilisant, assez rares puisque les messages sont principalement chiffrés et déchiffrés à l'aide d'AES.

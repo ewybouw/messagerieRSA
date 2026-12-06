@@ -13,8 +13,8 @@ import {
 } from './src/crypto_utils.ts'
 
 ///////////MACROS////////////
-const ITERATIONS = 100
-const MEMBER_COUNT = 2
+const ITERATIONS = 1000
+const MEMBER_COUNT = 5
 ////////////////////////////
 
 type BenchmarkStats = {
