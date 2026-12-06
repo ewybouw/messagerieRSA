@@ -202,7 +202,7 @@ Dans notre architecture, le serveur central doit donner les clés publiques des 
 ![mitm réception](imgs/mitm-reception.png)
 ![mitm envoi](imgs/mitm-envoi.png)
 
-Nous avons tenté de l'implémenter pour faire une démonstration, mais les changements requis à l'infrastructure était très important et cela aurait représenté un effort considérable pour un résultat déjà connu.
+Nous avons tenté de l'implémenter pour faire une démonstration, mais les changements requis à l'infrastructure étaient très important et cela aurait représenté un effort considérable pour un résultat déjà connu.
 
 L'attaque est critique si l'attaquant intervient à la création de la conversation. En revanche si ça n'est pas le cas, il ne pourra pas lire les messages, ni les modifier sans invalider la signature. Ainsi les conversations déjà commencées restent en sécurité.
 
